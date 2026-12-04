@@ -102,15 +102,39 @@ async function handle(fn, a, col) {
 let clientPromise;
 function getCol() {
   if (!clientPromise) {
-    const { MongoClient } = require('mongodb');
     if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is not set');
-    clientPromise = new MongoClient(process.env.MONGODB_URI).connect();
+    const { MongoClient } = require('mongodb');
+    // Báo lỗi sau 7 giây (Vercel Hobby dừng hàm sau 10 giây), và không giữ kết nối hỏng trong bộ nhớ đệm
+    clientPromise = new MongoClient(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 7000 })
+      .connect()
+      .catch((e) => { clientPromise = null; throw e; });
   }
   return clientPromise.then((c) => c.db(process.env.MONGODB_DB || 'chesstree').collection('trees'));
 }
 
+// Phân loại lỗi hệ thống thành mã ngắn (không lộ chuỗi kết nối hay mật khẩu)
+function classify(e) {
+  const m = String((e && e.message) || '');
+  const n = String((e && e.name) || '');
+  if (/MONGODB_URI is not set/.test(m)) return 'no_uri';
+  if (/Authentication failed|bad auth/i.test(m) || (e && e.codeName === 'AuthenticationFailed')) return 'db_auth';
+  if (n === 'MongoParseError' || /querySrv|ENOTFOUND|Invalid connection string|Invalid scheme/i.test(m)) return 'db_uri';
+  if (n === 'MongoServerSelectionError' || n === 'MongoNetworkError' || n === 'MongoNetworkTimeoutError') return 'db_network';
+  if (e && e.code === 'MODULE_NOT_FOUND') return 'no_module';
+  return 'unknown';
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
+  if (req.method === 'GET') {
+    // Mở địa chỉ /api/tree trên trình duyệt để kiểm tra nhanh kết nối
+    const info = { api: 'ok', uri_set: !!process.env.MONGODB_URI, db: 'not_checked' };
+    if (info.uri_set) {
+      try { const c = await getCol(); await c.estimatedDocumentCount(); info.db = 'ok'; }
+      catch (e) { info.db = classify(e); }
+    }
+    return res.status(200).json(info);
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
   try {
     let body = req.body;
@@ -120,7 +144,8 @@ module.exports = async (req, res) => {
   } catch (e) {
     const status = e.status || 500;
     if (status === 500) console.error(e);
-    return res.status(status).json({ error: status === 500 ? 'server error' : e.message });
+    return res.status(status).json(status === 500 ? { error: 'server error', code: classify(e) } : { error: e.message });
   }
 };
 module.exports.handle = handle;
+module.exports.classify = classify;

@@ -150,7 +150,7 @@ nav{display:flex;gap:18px;flex:1;justify-content:center}nav a{color:var(--mut);t
   <div class="stage">
     <div class="bar"><input id="bname" maxlength="30" value="Cây thông của Alex" aria-label="Tên cây"></div>
     <div class="vb" id="cfgw" style="display:none">Chưa cấu hình cơ sở dữ liệu: đang chạy chế độ thử, dữ liệu chỉ lưu trên trình duyệt này. Xem file HUONG-DAN-MONGODB.md.</div>
-    <div id="mk" class="mk" style="display:none"><h2 style="margin-top:0">Tạo cây thông của bạn</h2><p class="lead">Chỉ mất vài giây, không cần đăng nhập.</p><div class="mkf"><label>Tên cây<input id="mkn" maxlength="60" placeholder="Cây thông của Alex"></label><label>Ngày mở thư<input type="date" id="mkd"></label><button class="btn" id="mkb">Tạo cây thông</button></div></div>
+    <div id="mk" class="mk" style="display:none"><h2 style="margin-top:0">Tạo cây thông của bạn</h2><p class="lead">Chỉ mất vài giây, không cần đăng nhập.</p><div class="mkf"><label>Tên cây<input id="mkn" maxlength="60" placeholder="Cây thông của Alex"></label><label>Ngày mở thư<input type="date" id="mkd"></label><button class="btn" id="mkb">Tạo cây thông</button></div><p class="note" id="mke" style="color:#ff9b8a;margin-top:12px"></p></div>
     <div class="vb" id="vb" style="display:none"></div>
     <div id="tw" class="hide">
     <div id="scene">
@@ -248,7 +248,21 @@ function $(i){return document.getElementById(i)}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function pinfo(c){var w=c[0]==='w',i=+c[1];return{w:w,g:G[i],n:N[i]+(w?' trắng':' đen')}}
 function who(d){return d.anon||!d.from?'Ẩn danh':d.from}
-function toast(t){var e=$('toast');e.textContent=t;e.classList.add('on');setTimeout(function(){e.classList.remove('on')},2200)}
+function toast(t,ms){var e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(function(){e.classList.remove('on')},ms||2200)}
+function explain(e){
+  if(location.protocol==='file:')return 'Bạn đang mở file trực tiếp trên máy. Hãy mở bằng địa chỉ Vercel (https://...vercel.app).';
+  var c=e&&e.code,st=e&&e.status;
+  if(c==='no_uri')return 'Vercel chưa có biến MONGODB_URI. Hãy thêm biến rồi Redeploy.';
+  if(c==='db_auth')return 'Sai tên đăng nhập hoặc mật khẩu MongoDB trong MONGODB_URI.';
+  if(c==='db_network')return 'MongoDB Atlas đang chặn kết nối. Hãy mở Network Access cho 0.0.0.0/0 (Active).';
+  if(c==='db_uri')return 'Chuỗi kết nối MONGODB_URI bị sai định dạng. Hãy chép lại từ Atlas.';
+  if(c==='no_module')return 'Thiếu thư viện mongodb. Hãy đưa file package.json lên GitHub.';
+  if(st===404)return 'Không tìm thấy /api/tree. Thư mục api chưa được triển khai (kiểm tra GitHub và Vercel).';
+  if(st===401||st===403)return 'Vercel đang chặn truy cập. Tắt Vercel Authentication trong Settings > Deployment Protection.';
+  if(st===504||st===502)return 'Máy chủ phản hồi quá chậm. Kiểm tra Network Access của Atlas rồi thử lại.';
+  if(st===400)return 'Dữ liệu chưa hợp lệ'+((e&&e.msg)?' ('+e.msg+')':'')+'.';
+  if(st)return 'Lỗi máy chủ (mã '+st+'). Mở địa chỉ /api/tree để kiểm tra.';
+  return 'Không gọi được máy chủ. Kiểm tra mạng rồi thử lại.'}
 var FONT='"Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",serif';
 function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
 /* ---------- Lớp dữ liệu: Supabase (thật) hoặc localStorage (chế độ thử) ---------- */
@@ -258,7 +272,7 @@ function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 function todayVN(){return new Date(Date.now()+7*36e5).toISOString().slice(0,10)}
 var API;
 if(REMOTE){
-  var rpc=function(fn,a){return (CFG.API?fetch(CFG.API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fn:fn,a:a})}):fetch(CFG.URL.replace(/\/$/,'')+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:CFG.KEY,Authorization:'Bearer '+CFG.KEY,'Content-Type':'application/json'},body:JSON.stringify(a)})).then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error(t||('HTTP '+r.status))});return r.json()})};
+  var rpc=function(fn,a){return (CFG.API?fetch(CFG.API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fn:fn,a:a})}):fetch(CFG.URL.replace(/\/$/,'')+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:CFG.KEY,Authorization:'Bearer '+CFG.KEY,'Content-Type':'application/json'},body:JSON.stringify(a)})).then(function(r){if(!r.ok)return r.text().then(function(t){var e=new Error('HTTP '+r.status);e.status=r.status;try{var j=JSON.parse(t);e.code=j.code;e.msg=j.error}catch(x){}throw e});return r.json()})};
   API={
     create:function(n,t,k,u){return rpc('create_tree',{p_name:n,p_theme:t,p_topper:k,p_unlock:u})},
     get:function(id){return rpc('get_tree',{p_id:id})},
@@ -501,7 +515,7 @@ function d_open(i){
     $('ok').onclick=function(){var ms=$('ms').value.trim(),nm=$('fn').value.trim();if(!ms){toast('Hãy viết lời chúc nhé');return}
       if(Date.now()-lsGet('ct_lw',0)<8000){toast('Hãy chờ vài giây rồi treo tiếp nhé');return}
       var b=$('ok');b.disabled=true;b.textContent='Đang gửi…';
-      API.add(S.id,{p:sel,c:cs,from:nm,anon:$('an').checked,msg:ms}).then(function(){lsSet(ME,nm);lsSet('ct_lw',Date.now());close_();toast('Đã treo quân cờ lên cây');return reload()}).catch(function(){b.disabled=false;b.textContent='Treo lên cây';toast('Không gửi được, hãy thử lại nhé')})};
+      API.add(S.id,{p:sel,c:cs,from:nm,anon:$('an').checked,msg:ms}).then(function(){lsSet(ME,nm);lsSet('ct_lw',Date.now());close_();toast('Đã treo quân cờ lên cây');return reload()}).catch(function(e){b.disabled=false;b.textContent='Treo lên cây';toast('Không gửi được: '+explain(e),6000)})};
   }else{
     var p=pinfo(d.p);
     h='<div class="big '+(p.w?'w':'')+'">'+p.g+'</div><h3 style="text-align:center">'+p.n+'</h3>';
@@ -534,7 +548,7 @@ function showCreate(){$('tw').classList.add('hide');$('mk').style.display='block
 function showTree(){$('mk').style.display='none';$('tw').classList.remove('hide');fit();applyTheme();rebuild();ui();
   var want='?t='+S.id;if(location.search!==want&&history.replaceState)history.replaceState(null,'',location.pathname+want);
   if(S.owner)lsSet(LAST,S.id)}
-function loadTree(id){return API.get(id).then(function(t){if(!t){toast('Không tìm thấy cây thông này');showCreate();return}applyTree(t);showTree()}).catch(function(){toast('Không kết nối được cơ sở dữ liệu. Hãy tải lại trang.');showCreate()})}
+function loadTree(id){return API.get(id).then(function(t){if(!t){toast('Không tìm thấy cây thông này');showCreate();return}applyTree(t);showTree()}).catch(function(e){toast(explain(e),6000);showCreate()})}
 function boot(){
   var P=new URLSearchParams(location.search),t=P.get('t'),k=P.get('k');
   if(t&&!/^[a-z0-9]{6,20}$/.test(t))t='';
@@ -543,8 +557,8 @@ function boot(){
   if(!t)t=lsGet(LAST,'');
   if(t)loadTree(t);else showCreate()}
 $('mkb').onclick=function(){var n=$('mkn').value.trim(),d=$('mkd').value;if(!n){toast('Hãy đặt tên cho cây');return}if(!d){toast('Hãy chọn ngày mở thư');return}
-  var b=$('mkb');b.disabled=true;b.textContent='Đang tạo…';
-  API.create(n,'snow',0,d).then(function(r){var o=tokens();o[r.id]=r.token;lsSet(KS,o);lsSet(LAST,r.id);return loadTree(r.id)}).catch(function(){toast('Không tạo được cây, hãy thử lại')}).then(function(){b.disabled=false;b.textContent='Tạo cây thông'})};
+  var b=$('mkb');b.disabled=true;b.textContent='Đang tạo…';$('mke').textContent='';
+  API.create(n,'snow',0,d).then(function(r){var o=tokens();o[r.id]=r.token;lsSet(KS,o);lsSet(LAST,r.id);return loadTree(r.id)}).catch(function(e){var m='Không tạo được cây: '+explain(e);$('mke').textContent=m;toast(m,6000)}).then(function(){b.disabled=false;b.textContent='Tạo cây thông'})};
 $('ov').onclick=function(e){if(e.target===this)close_()};
 document.addEventListener('keydown',function(e){if(e.key==='Escape'){if(modal)close_();else $('mpanel').classList.remove('on')}});
 $('udate').onchange=function(){if(this.value&&S.owner){S.unlock=this.value;ui();pushMeta(reload)}};
