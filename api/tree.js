@@ -1,0 +1,126 @@
+// Chess Tree - API cho MongoDB Atlas (Vercel Serverless Function, Node 18+)
+// Trình duyệt KHÔNG kết nối thẳng MongoDB; mọi thao tác đi qua hàm này.
+// Chuỗi kết nối nằm trong biến môi trường MONGODB_URI trên Vercel, không nằm trong index.html.
+const crypto = require('crypto');
+
+const THEMES = ['snow', 'forest', 'rose', 'ice'];
+const MAX_WISHES = 2000;
+
+const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+const rid = (n) => crypto.randomBytes(n).toString('hex');
+const todayVN = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+const bad = (m) => { const e = new Error(m); e.status = 400; throw e; };
+
+function validDate(d) {
+  if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  const x = new Date(d + 'T00:00:00Z');
+  return !isNaN(x) && x.toISOString().slice(0, 10) === d;
+}
+function cleanName(n) {
+  n = String(n == null ? '' : n).trim();
+  if (n.length < 1 || n.length > 60) bad('invalid name');
+  return n;
+}
+function cleanMeta(a) {
+  const topper = Number(a.p_topper);
+  if (!THEMES.includes(a.p_theme)) bad('invalid theme');
+  if (!Number.isInteger(topper) || topper < 0 || topper > 5) bad('invalid topper');
+  if (!validDate(a.p_unlock)) bad('invalid date');
+  return { name: cleanName(a.p_name), theme: a.p_theme, topper, unlock_at: a.p_unlock };
+}
+
+// col: collection "trees" của MongoDB. Mỗi cây là 1 document, lời chúc nằm trong mảng wishes.
+async function handle(fn, a, col) {
+  a = a || {};
+  switch (fn) {
+    case 'create_tree': {
+      const m = cleanMeta(a);
+      const id = rid(5);            // 10 ký tự a-f0-9
+      const token = rid(32);        // 64 ký tự
+      await col.insertOne({
+        _id: id, ...m, owner_hash: sha(token), seq: 0, wishes: [], created_at: new Date()
+      });
+      return { id, token };
+    }
+    case 'get_tree': {
+      const t = await col.findOne({ _id: String(a.p_id || '') });
+      if (!t) return null;
+      const open = todayVN() >= t.unlock_at;   // chưa tới ngày mở thì KHÔNG trả nội dung
+      return {
+        id: t._id, name: t.name, theme: t.theme, topper: t.topper, unlock_at: t.unlock_at,
+        wishes: (t.wishes || []).slice().sort((x, y) => x.id - y.id).map((w) => ({
+          id: w.id, piece: w.piece, color: w.color,
+          name: w.anon ? '' : w.from_name, anon: !!w.anon,
+          message: open ? w.message : null
+        }))
+      };
+    }
+    case 'add_wish': {
+      const id = String(a.p_tree || '');
+      const color = Number(a.p_color);
+      const from = String(a.p_from == null ? '' : a.p_from).trim();
+      const msg = String(a.p_msg == null ? '' : a.p_msg).trim();
+      if (!/^[wk][0-5]$/.test(String(a.p_piece))) bad('invalid piece');
+      if (!Number.isInteger(color) || color < 0 || color > 7) bad('invalid color');
+      if (from.length > 30) bad('name too long');
+      if (msg.length < 1 || msg.length > 500) bad('invalid message');
+      // Tăng bộ đếm (chỉ khi cây còn chỗ), rồi thêm lời chúc với id mới
+      const t = await col.findOneAndUpdate(
+        { _id: id, ['wishes.' + (MAX_WISHES - 1)]: { $exists: false } },
+        { $inc: { seq: 1 } },
+        { returnDocument: 'after', projection: { seq: 1 } }
+      );
+      if (!t) bad('tree not found or full');
+      await col.updateOne({ _id: id }, { $push: { wishes: {
+        id: t.seq, piece: a.p_piece, color, from_name: from, anon: a.p_anon === true,
+        message: msg, created_at: new Date()
+      } } });
+      return t.seq;
+    }
+    case 'update_tree': {
+      const m = cleanMeta(a);
+      const r = await col.updateOne(
+        { _id: String(a.p_id || ''), owner_hash: sha(a.p_token || '') },
+        { $set: m }
+      );
+      return r.matchedCount === 1;
+    }
+    case 'delete_wish': {
+      const wid = Number(a.p_wish);
+      if (!Number.isInteger(wid)) bad('invalid wish');
+      const r = await col.updateOne(
+        { _id: String(a.p_id || ''), owner_hash: sha(a.p_token || '') },
+        { $pull: { wishes: { id: wid } } }
+      );
+      return r.matchedCount === 1;
+    }
+    default:
+      bad('unknown function');
+  }
+}
+
+let clientPromise;
+function getCol() {
+  if (!clientPromise) {
+    const { MongoClient } = require('mongodb');
+    if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is not set');
+    clientPromise = new MongoClient(process.env.MONGODB_URI).connect();
+  }
+  return clientPromise.then((c) => c.db(process.env.MONGODB_DB || 'chesstree').collection('trees'));
+}
+
+module.exports = async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
+  try {
+    let body = req.body;
+    if (typeof body === 'string') body = JSON.parse(body || '{}');
+    const out = await handle(body && body.fn, body && body.a, await getCol());
+    return res.status(200).json(out === undefined ? null : out);
+  } catch (e) {
+    const status = e.status || 500;
+    if (status === 500) console.error(e);
+    return res.status(status).json({ error: status === 500 ? 'server error' : e.message });
+  }
+};
+module.exports.handle = handle;
