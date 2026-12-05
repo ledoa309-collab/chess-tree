@@ -112,6 +112,11 @@ function getCol() {
   return clientPromise.then((c) => c.db(process.env.MONGODB_DB || 'chesstree').collection('trees'));
 }
 
+// Rút gọn nội dung lỗi để hiển thị khi chẩn đoán, và che mọi chuỗi kết nối nếu có
+function detail(e) {
+  return String((e && e.message) || e || '').replace(/mongodb(\+srv)?:\/\/\S+/gi, '[uri]').slice(0, 200);
+}
+
 // Phân loại lỗi hệ thống thành mã ngắn (không lộ chuỗi kết nối hay mật khẩu)
 function classify(e) {
   const m = String((e && e.message) || '');
@@ -120,6 +125,7 @@ function classify(e) {
   if (/Authentication failed|bad auth/i.test(m) || (e && e.codeName === 'AuthenticationFailed')) return 'db_auth';
   if (n === 'MongoParseError' || /querySrv|ENOTFOUND|Invalid connection string|Invalid scheme/i.test(m)) return 'db_uri';
   if (n === 'MongoServerSelectionError' || n === 'MongoNetworkError' || n === 'MongoNetworkTimeoutError') return 'db_network';
+  if ((e && e.code === 13) || /not authorized|unauthorized|not allowed to do action|requires authentication/i.test(m)) return 'db_perm';
   if (e && e.code === 'MODULE_NOT_FOUND') return 'no_module';
   return 'unknown';
 }
@@ -131,7 +137,7 @@ module.exports = async (req, res) => {
     const info = { api: 'ok', uri_set: !!process.env.MONGODB_URI, db: 'not_checked' };
     if (info.uri_set) {
       try { const c = await getCol(); await c.estimatedDocumentCount(); info.db = 'ok'; }
-      catch (e) { info.db = classify(e); }
+      catch (e) { info.db = classify(e); info.detail = detail(e); }
     }
     return res.status(200).json(info);
   }
@@ -144,8 +150,9 @@ module.exports = async (req, res) => {
   } catch (e) {
     const status = e.status || 500;
     if (status === 500) console.error(e);
-    return res.status(status).json(status === 500 ? { error: 'server error', code: classify(e) } : { error: e.message });
+    return res.status(status).json(status === 500 ? { error: 'server error', code: classify(e), detail: detail(e) } : { error: e.message });
   }
 };
 module.exports.handle = handle;
 module.exports.classify = classify;
+module.exports.detail = detail;

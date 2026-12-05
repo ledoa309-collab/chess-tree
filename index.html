@@ -256,11 +256,13 @@ function explain(e){
   if(c==='db_auth')return 'Sai tên đăng nhập hoặc mật khẩu MongoDB trong MONGODB_URI.';
   if(c==='db_network')return 'MongoDB Atlas đang chặn kết nối. Hãy mở Network Access cho 0.0.0.0/0 (Active).';
   if(c==='db_uri')return 'Chuỗi kết nối MONGODB_URI bị sai định dạng. Hãy chép lại từ Atlas.';
+  if(c==='db_perm')return 'Tài khoản MongoDB không đủ quyền ghi. Vào Atlas > Database Access > Edit user chesstree, chọn quyền "Read and write to any database".';
   if(c==='no_module')return 'Thiếu thư viện mongodb. Hãy đưa file package.json lên GitHub.';
   if(st===404)return 'Không tìm thấy /api/tree. Thư mục api chưa được triển khai (kiểm tra GitHub và Vercel).';
   if(st===401||st===403)return 'Vercel đang chặn truy cập. Tắt Vercel Authentication trong Settings > Deployment Protection.';
   if(st===504||st===502)return 'Máy chủ phản hồi quá chậm. Kiểm tra Network Access của Atlas rồi thử lại.';
   if(st===400)return 'Dữ liệu chưa hợp lệ'+((e&&e.msg)?' ('+e.msg+')':'')+'.';
+  if(st===500&&e.detail)return 'Lỗi máy chủ: '+e.detail;
   if(st)return 'Lỗi máy chủ (mã '+st+'). Mở địa chỉ /api/tree để kiểm tra.';
   return 'Không gọi được máy chủ. Kiểm tra mạng rồi thử lại.'}
 var FONT='"Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",serif';
@@ -272,7 +274,7 @@ function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 function todayVN(){return new Date(Date.now()+7*36e5).toISOString().slice(0,10)}
 var API;
 if(REMOTE){
-  var rpc=function(fn,a){return (CFG.API?fetch(CFG.API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fn:fn,a:a})}):fetch(CFG.URL.replace(/\/$/,'')+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:CFG.KEY,Authorization:'Bearer '+CFG.KEY,'Content-Type':'application/json'},body:JSON.stringify(a)})).then(function(r){if(!r.ok)return r.text().then(function(t){var e=new Error('HTTP '+r.status);e.status=r.status;try{var j=JSON.parse(t);e.code=j.code;e.msg=j.error}catch(x){}throw e});return r.json()})};
+  var rpc=function(fn,a){return (CFG.API?fetch(CFG.API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fn:fn,a:a})}):fetch(CFG.URL.replace(/\/$/,'')+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:CFG.KEY,Authorization:'Bearer '+CFG.KEY,'Content-Type':'application/json'},body:JSON.stringify(a)})).then(function(r){if(!r.ok)return r.text().then(function(t){var e=new Error('HTTP '+r.status);e.status=r.status;try{var j=JSON.parse(t);e.code=j.code;e.msg=j.error;e.detail=j.detail}catch(x){}throw e});return r.json()})};
   API={
     create:function(n,t,k,u){return rpc('create_tree',{p_name:n,p_theme:t,p_topper:k,p_unlock:u})},
     get:function(id){return rpc('get_tree',{p_id:id})},
