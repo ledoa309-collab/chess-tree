@@ -132,6 +132,7 @@ nav{display:flex;gap:18px;flex:1;justify-content:center}nav a{color:var(--mut);t
 .eh{position:absolute;left:12px;right:12px;bottom:12px;text-align:center;color:#fff;background:#000a;border-radius:12px;padding:8px 12px;font-size:14px;z-index:2;pointer-events:none;display:none}
 .hide{display:none!important}
 .mk{max-width:420px;margin:30px auto;text-align:center}.mkf{display:grid;gap:12px;text-align:left}.mkf label{font-size:14px;color:var(--mut);display:grid;gap:4px}.mkf input{background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:10px;font:inherit}
+.toast{z-index:200!important}
 </style>
 </head>
 <body>
@@ -265,6 +266,10 @@ function explain(e){
   if(st===500&&e.detail)return 'Lỗi máy chủ: '+e.detail;
   if(st)return 'Lỗi máy chủ (mã '+st+'). Mở địa chỉ /api/tree để kiểm tra.';
   return 'Không gọi được máy chủ. Kiểm tra mạng rồi thử lại.'}
+var errN=0;
+function showErr(m){if(++errN>3)return;var w=$('we');if(w&&document.body.contains(w)){w.style.color='#d4503e';w.textContent=m}toast(m,7000)}
+window.addEventListener('error',function(ev){if(!ev.message||ev.message==='Script error.')return;showErr('Lỗi trang: '+ev.message)});
+window.addEventListener('unhandledrejection',function(ev){showErr('Lỗi: '+((ev.reason&&ev.reason.message)||'không rõ'))});
 var FONT='"Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",serif';
 function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
 /* ---------- Lớp dữ liệu: Supabase (thật) hoặc localStorage (chế độ thử) ---------- */
@@ -496,7 +501,7 @@ function ui(){
   l.innerHTML=h||'<p class="coord">Chưa có lời chúc nào.</p>'}
 var pt=0;
 function pushMeta(then){if(!S.owner)return;clearTimeout(pt);pt=setTimeout(function(){API.upd(S.id,S.tok,S.name||'Cây thông',S.theme,S.top,S.unlock).then(function(ok){if(ok===false)toast('Bạn không có quyền sửa cây này');else if(then)then()}).catch(function(){toast('Không lưu được thay đổi')})},500)}
-function reload(){return API.get(S.id).then(function(t){if(t){applyTree(t);rebuild();applyTheme();ui()}}).catch(function(){})}
+function reload(){return API.get(S.id).then(function(t){if(t){applyTree(t);rebuild();applyTheme();ui()}}).catch(function(e){toast('Đã lưu, nhưng chưa làm mới được cây ('+((e&&e.message)||'lỗi')+'). Hãy tải lại trang.',7000)})}
 function close_(){$('ov').classList.remove('on');modal=false;document.body.style.overflow=''}
 function openOv(){modal=true;$('ov').classList.add('on');document.body.style.overflow='hidden';setTimeout(function(){var f=$('modal').querySelector('input[type=text],textarea,button.btn');if(f)f.focus()},30)}
 function d_open(i){
@@ -514,10 +519,17 @@ function d_open(i){
     function mark(){var c=COL[cs];bs.forEach(function(x){var w=x.dataset.p[0]==='w';x.classList.toggle('on',x.dataset.p===sel);x.style.background='radial-gradient(circle at 35% 30%,'+c[0]+','+c[1]+')';x.style.color=w?'#fffdf5':'#15110d';x.style.textShadow=w?'0 0 2px #000,0 0 2px #000':'0 0 2px #fff8'});cb.forEach(function(x){x.style.outline=(+x.dataset.c===cs)?'3px solid var(--ac)':'none'})}
     bs.forEach(function(x){x.onclick=function(){sel=x.dataset.p;mark()}});cb.forEach(function(x){x.onclick=function(){cs=+x.dataset.c;mark()}});mark();
     $('cx').onclick=close_;
-    $('ok').onclick=function(){var ms=$('ms').value.trim(),nm=$('fn').value.trim();if(!ms){toast('Hãy viết lời chúc nhé');return}
-      if(Date.now()-lsGet('ct_lw',0)<8000){toast('Hãy chờ vài giây rồi treo tiếp nhé');return}
-      var b=$('ok');b.disabled=true;b.textContent='Đang gửi…';$('we').textContent='';
-      API.add(S.id,{p:sel,c:cs,from:nm,anon:$('an').checked,msg:ms}).then(function(){lsSet(ME,nm);lsSet('ct_lw',Date.now());close_();toast('Đã treo quân cờ lên cây');return reload()}).catch(function(e){b.disabled=false;b.textContent='Treo lên cây';var m='Không gửi được: '+explain(e);$('we').textContent=m;toast(m,6000)})};
+    $('ok').onclick=function(){var ms=$('ms').value.trim(),nm=$('fn').value.trim(),we=$('we'),bt=$('ok');
+      function say(t,c){we.style.color=c;we.textContent=t}
+      if(!ms){say('Hãy viết lời chúc nhé.','#d4503e');return}
+      if(Date.now()-lsGet('ct_lw',0)<8000){say('Hãy chờ vài giây rồi treo tiếp nhé.','#d4503e');return}
+      bt.disabled=true;bt.textContent='Đang gửi…';say('Đang gửi lời chúc…','var(--mut)');
+      API.add(S.id,{p:sel,c:cs,from:nm,anon:$('an').checked,msg:ms}).then(function(){
+        lsSet(ME,nm);lsSet('ct_lw',Date.now());say('✓ Đã treo lên cây!','var(--ac)');toast('Đã treo quân cờ lên cây');
+        setTimeout(close_,900);reload()
+      },function(e){
+        bt.disabled=false;bt.textContent='Treo lên cây';var mm='Không gửi được: '+explain(e);say(mm,'#d4503e');toast(mm,6000)
+      })};
   }else{
     var p=pinfo(d.p);
     h='<div class="big '+(p.w?'w':'')+'">'+p.g+'</div><h3 style="text-align:center">'+p.n+'</h3>';
