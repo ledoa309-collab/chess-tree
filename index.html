@@ -508,7 +508,7 @@ function d_open(i){
     ['w','k'].forEach(function(c){for(var z=0;z<6;z++){h+='<button class="chip pc" data-p="'+c+z+'">'+G[z]+'</button>'}});
     h+='</div><label>Chọn màu quả cầu</label><div class="chips" id="ck" style="margin:6px 0">';
     COL.forEach(function(c,i){h+='<button class="chip" data-c="'+i+'" style="width:30px;height:30px;padding:0;border-radius:50%;background:radial-gradient(circle at 35% 30%,'+c[0]+','+c[1]+')" aria-label="Màu '+(i+1)+'"></button>'});
-    h+='</div><label>Tên của bạn</label><input type="text" id="fn" maxlength="30" placeholder="Ví dụ: Minh"><label><input type="checkbox" id="an"> Ẩn tên tôi (hiện là Ẩn danh)</label><label>Lời chúc</label><textarea id="ms" maxlength="500" placeholder="Viết lời chúc của bạn..."></textarea><p class="note" style="text-align:left;margin:8px 0 0">Lời chúc được niêm phong đến '+esc(dateStr())+'.</p><div class="row"><button class="btn ghost sm" id="cx">Hủy</button><button class="btn sm" id="ok">Treo lên cây</button></div>';
+    h+='</div><label>Tên của bạn</label><input type="text" id="fn" maxlength="30" placeholder="Ví dụ: Minh"><label><input type="checkbox" id="an"> Ẩn tên tôi (hiện là Ẩn danh)</label><label>Lời chúc</label><textarea id="ms" maxlength="500" placeholder="Viết lời chúc của bạn..."></textarea><p class="note" style="text-align:left;margin:8px 0 0">Lời chúc được niêm phong đến '+esc(dateStr())+'.</p><p class="note" id="we" style="text-align:left;color:#d4503e;margin:6px 0 0"></p><div class="row"><button class="btn ghost sm" id="cx">Hủy</button><button class="btn sm" id="ok">Treo lên cây</button></div>';
     m.innerHTML=h;var me=lsGet(ME,'');if(me)$('fn').value=me;
     var bs=m.querySelectorAll('#pk .chip'),cb=m.querySelectorAll('#ck .chip');
     function mark(){var c=COL[cs];bs.forEach(function(x){var w=x.dataset.p[0]==='w';x.classList.toggle('on',x.dataset.p===sel);x.style.background='radial-gradient(circle at 35% 30%,'+c[0]+','+c[1]+')';x.style.color=w?'#fffdf5':'#15110d';x.style.textShadow=w?'0 0 2px #000,0 0 2px #000':'0 0 2px #fff8'});cb.forEach(function(x){x.style.outline=(+x.dataset.c===cs)?'3px solid var(--ac)':'none'})}
@@ -516,8 +516,8 @@ function d_open(i){
     $('cx').onclick=close_;
     $('ok').onclick=function(){var ms=$('ms').value.trim(),nm=$('fn').value.trim();if(!ms){toast('Hãy viết lời chúc nhé');return}
       if(Date.now()-lsGet('ct_lw',0)<8000){toast('Hãy chờ vài giây rồi treo tiếp nhé');return}
-      var b=$('ok');b.disabled=true;b.textContent='Đang gửi…';
-      API.add(S.id,{p:sel,c:cs,from:nm,anon:$('an').checked,msg:ms}).then(function(){lsSet(ME,nm);lsSet('ct_lw',Date.now());close_();toast('Đã treo quân cờ lên cây');return reload()}).catch(function(e){b.disabled=false;b.textContent='Treo lên cây';toast('Không gửi được: '+explain(e),6000)})};
+      var b=$('ok');b.disabled=true;b.textContent='Đang gửi…';$('we').textContent='';
+      API.add(S.id,{p:sel,c:cs,from:nm,anon:$('an').checked,msg:ms}).then(function(){lsSet(ME,nm);lsSet('ct_lw',Date.now());close_();toast('Đã treo quân cờ lên cây');return reload()}).catch(function(e){b.disabled=false;b.textContent='Treo lên cây';var m='Không gửi được: '+explain(e);$('we').textContent=m;toast(m,6000)})};
   }else{
     var p=pinfo(d.p);
     h='<div class="big '+(p.w?'w':'')+'">'+p.g+'</div><h3 style="text-align:center">'+p.n+'</h3>';

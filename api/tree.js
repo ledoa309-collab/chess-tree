@@ -70,12 +70,13 @@ async function handle(fn, a, col) {
         { $inc: { seq: 1 } },
         { returnDocument: 'after', projection: { seq: 1 } }
       );
-      if (!t) bad('tree not found or full');
+      const doc = t && t.value !== undefined ? t.value : t;   // phòng khi thư viện trả dạng { value: ... }
+      if (!doc || typeof doc.seq !== 'number') bad('tree not found or full');
       await col.updateOne({ _id: id }, { $push: { wishes: {
-        id: t.seq, piece: a.p_piece, color, from_name: from, anon: a.p_anon === true,
+        id: doc.seq, piece: a.p_piece, color, from_name: from, anon: a.p_anon === true,
         message: msg, created_at: new Date()
       } } });
-      return t.seq;
+      return doc.seq;
     }
     case 'update_tree': {
       const m = cleanMeta(a);
@@ -97,6 +98,30 @@ async function handle(fn, a, col) {
     default:
       bad('unknown function');
   }
+}
+
+// Tự kiểm tra các thao tác mà việc treo quân cờ cần dùng (tạo, tăng bộ đếm, thêm vào mảng, xóa)
+async function diag(col) {
+  const out = {};
+  const id = 'diag' + rid(4);
+  try {
+    await col.insertOne({ _id: id, seq: 0, wishes: [], unlock_at: '2099-01-01' });
+    out.insert = 'ok';
+    const t = await col.findOneAndUpdate(
+      { _id: id, ['wishes.' + (MAX_WISHES - 1)]: { $exists: false } },
+      { $inc: { seq: 1 } },
+      { returnDocument: 'after', projection: { seq: 1 } }
+    );
+    out.findOneAndUpdate = t ? (t.seq !== undefined ? 'ok' : 'shape:' + Object.keys(t).join(',')) : 'null';
+    await col.updateOne({ _id: id }, { $push: { wishes: { id: 1, piece: 'w1' } } });
+    out.push = 'ok';
+  } catch (e) {
+    out.error = classify(e);
+    out.detail = detail(e);
+  } finally {
+    try { await col.deleteOne({ _id: id }); out.cleanup = 'ok'; } catch (e) { out.cleanup = 'fail'; }
+  }
+  return out;
 }
 
 let clientPromise;
@@ -136,7 +161,7 @@ module.exports = async (req, res) => {
     // Mở địa chỉ /api/tree trên trình duyệt để kiểm tra nhanh kết nối
     const info = { api: 'ok', uri_set: !!process.env.MONGODB_URI, db: 'not_checked' };
     if (info.uri_set) {
-      try { const c = await getCol(); await c.estimatedDocumentCount(); info.db = 'ok'; }
+      try { const c = await getCol(); await c.estimatedDocumentCount(); info.db = 'ok'; if (req.query && req.query.test) info.test = await diag(c); }
       catch (e) { info.db = classify(e); info.detail = detail(e); }
     }
     return res.status(200).json(info);
